@@ -16,12 +16,14 @@ h2{color:#222;margin-top:0;display:flex;align-items:center;gap:8px;font-size:18p
 .form-item{display:flex;flex-direction:column;}
 label{font-size:14px;margin-bottom:4px;color:#444;}
 input, select{padding:8px 10px;border:1px solid #ccc;border-radius:6px;font-size:15px;}
-.btns-row{display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap;}
+input:disabled, select:disabled{background:#f0f1f3;color:#999;cursor:not-allowed;}
+.btns-row{display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap;align-items:center;}
 button{padding:9px 18px;border:none;border-radius:6px;cursor:pointer;font-size:15px;}
 .btn-save{background:#2b7cd3;color:white;}
 .btn-clear{background:#888;color:white;}
 .btn-export{background:#279e68;color:white;}
 .btn-import{background:#e67722;color:white;}
+.btn-mini{background:#e6e8ea;color:#333;padding:6px 12px;font-size:13px;}
 .btn-del{background:#dd4444;color:white;padding:5px 8px;font-size:12px;}
 .btn-edit{background:#4477dd;color:white;padding:5px 8px;font-size:12px;margin-right:4px;}
 .search-bar{display:flex;gap:10px;align-items:center;margin-bottom:12px;}
@@ -33,6 +35,12 @@ th,td{border:1px solid #ddd;padding:6px 8px;
 th{background:#f1f3f5;}
 .pagination{margin:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 .pagination input{width:70px;}
+.sel-info{font-size:13px;color:#2b7cd3;}
+.chk-col{width:34px;text-align:center;}
+.freq-row{display:flex;gap:8px;align-items:center;}
+.band-tip{min-width:58px;text-align:center;font-size:13px;font-weight:600;padding:8px 10px;border-radius:6px;
+  background:#eef0f2;color:#999;border:1px solid #e0e2e5;white-space:nowrap;transition:all .15s;}
+.band-tip.has-band{background:#e8f5ee;color:#1f7a4d;border-color:#cfe8dc;}
 @media(max-width:720px){.form-grid{grid-template-columns:1fr 1fr;}}
 @media(max-width:480px){.form-grid{grid-template-columns:1fr;}}
 .modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);align-items:center;justify-content:center;}
@@ -79,7 +87,12 @@ th{background:#f1f3f5;}
       <div class="form-item"><label>2.日期</label><input id="log_date" type="date"></div>
       <div class="form-item"><label>3.时间</label><input id="log_time" type="time"></div>
       <div class="form-item"><label>4.模式(FM/CW/SSB)</label><input list="modes" id="mode" type="text"><datalist id="modes"><option>FM</option><option>CW</option><option>SSB</option></datalist></div>
-      <div class="form-item"><label>5.频率(MHz)</label><input id="freq" type="text" value="438.500"></div>
+      <div class="form-item"><label>5.频率(MHz)</label>
+        <div class="freq-row">
+          <input id="freq" type="text" value="438.500" oninput="onFreqInput(this,'bandTip')" style="flex:1;min-width:0;">
+          <span id="bandTip" class="band-tip">—</span>
+        </div>
+      </div>
       <div class="form-item"><label>6.RST发出</label><input id="rst_sent" type="text"></div>
       <div class="form-item"><label>7.RST接收</label><input id="rst_rcv" type="text"></div>
       <div class="form-item"><label>8.对端功率</label><input id="pwr_other" type="text"></div>
@@ -87,9 +100,33 @@ th{background:#f1f3f5;}
       <div class="form-item"><label>10.对端QTH</label><input id="qth_other" type="text"></div>
       <div class="form-item"><label>11.本端QTH</label><input id="qth_my" type="text"></div>
       <div class="form-item"><label>12.对端设备</label><input id="device_other" type="text"></div>
-      <div class="form-item"><label>13.QSL已发</label><input id="qsl_sent" type="text"></div>
-      <div class="form-item"><label>14.QSL已收</label><input id="qsl_rcv" type="text"></div>
+      <div class="form-item"><label>13.QSL已发</label>
+        <select id="qsl_sent">
+          <option value="N" selected>N（未发）</option>
+          <option value="Y">Y（已发）</option>
+        </select>
+      </div>
+      <div class="form-item"><label>14.QSL已收</label>
+        <select id="qsl_rcv">
+          <option value="N" selected>N（未收）</option>
+          <option value="Y">Y（已收）</option>
+        </select>
+      </div>
       <div class="form-item"><label>15.备注</label><input id="remark" type="text"></div>
+      <div class="form-item"><label>16.是否卫星模式</label>
+        <select id="sat_flag" onchange="onSatChange('')">
+          <option value="否" selected>否</option>
+          <option value="是">是</option>
+        </select>
+      </div>
+      <div class="form-item"><label>17.卫星名称</label>
+        <input list="satNames" id="sat_name" type="text" placeholder="选「是」后自动填 ARISS" disabled>
+        <datalist id="satNames"><option>ARISS</option><option>SO-50</option><option>SO-131</option></datalist>
+      </div>
+      <div class="form-item"><label>18.卫星模式</label>
+        <input list="satModes" id="sat_mode" type="text" placeholder="选「是」后自动填 FM" disabled>
+        <datalist id="satModes"><option>FM</option><option>SSTV</option><option>SSB</option></datalist>
+      </div>
     </div>
     <div class="btns-row">
       <button class="btn-save" onclick="saveRecord()">记入日志(同步云端)</button>
@@ -104,13 +141,18 @@ th{background:#f1f3f5;}
     </div>
     <div class="btns-row">
       <button class="btn-export" onclick="exportCsv()">导出CSV文件</button>
-      <button class="btn-export" onclick="exportAdif()">导出ADIF(.adi)</button>
+      <button class="btn-export" onclick="exportAdif()">导出ADIF(.adi)(全部)</button>
+      <button class="btn-export" onclick="exportAdifSelected()">导出选中QSO(ADIF)</button>
+      <button class="btn-mini" onclick="clearSelection()">清空勾选</button>
+      <span class="sel-info" id="selInfo">已选 0 条</span>
+    </div>
+    <div class="btns-row">
       <button class="btn-import" onclick="document.getElementById('fileCsv').click()">导入CSV(追加云端)</button>
       <button class="btn-import" onclick="document.getElementById('fileAdif').click()">导入ADIF(.adi)(追加云端)</button>
       <input id="fileCsv" type="file" accept=".csv" style="display:none" onchange="handleImportCsv(event)">
       <input id="fileAdif" type="file" accept=".adi,.adif,.txt" style="display:none" onchange="handleImportAdif(event)">
     </div>
-    <p style="font-size:14px;color:#666;">数据保存在Supabase云端；请定期导出ADI备份。</p>
+    <p style="font-size:14px;color:#666;">勾选表格左侧复选框可跨页多选，然后点【导出选中QSO(ADIF)】只导出这部分。数据保存在Supabase云端；请定期导出ADI备份。</p>
     <div id="tableWrap"></div>
     <div id="paginationWrap" class="pagination"></div>
   </div>
@@ -123,7 +165,12 @@ th{background:#f1f3f5;}
         <div class="form-item"><label>2.日期</label><input id="e_log_date" type="date"></div>
         <div class="form-item"><label>3.时间</label><input id="e_log_time" type="time"></div>
         <div class="form-item"><label>4.模式</label><input id="e_mode" type="text"></div>
-        <div class="form-item"><label>5.频率(MHz)</label><input id="e_freq" type="text"></div>
+        <div class="form-item"><label>5.频率(MHz)</label>
+          <div class="freq-row">
+            <input id="e_freq" type="text" oninput="onFreqInput(this,'e_bandTip')" style="flex:1;min-width:0;">
+            <span id="e_bandTip" class="band-tip">—</span>
+          </div>
+        </div>
         <div class="form-item"><label>6.RST发出</label><input id="e_rst_sent" type="text"></div>
         <div class="form-item"><label>7.RST接收</label><input id="e_rst_rcv" type="text"></div>
         <div class="form-item"><label>8.对端功率</label><input id="e_pwr_other" type="text"></div>
@@ -131,9 +178,31 @@ th{background:#f1f3f5;}
         <div class="form-item"><label>10.对端QTH</label><input id="e_qth_other" type="text"></div>
         <div class="form-item"><label>11.本端QTH</label><input id="e_qth_my" type="text"></div>
         <div class="form-item"><label>12.对端设备</label><input id="e_device_other" type="text"></div>
-        <div class="form-item"><label>13.QSL已发</label><input id="e_qsl_sent" type="text"></div>
-        <div class="form-item"><label>14.QSL已收</label><input id="e_qsl_rcv" type="text"></div>
+        <div class="form-item"><label>13.QSL已发</label>
+          <select id="e_qsl_sent">
+            <option value="N" selected>N（未发）</option>
+            <option value="Y">Y（已发）</option>
+          </select>
+        </div>
+        <div class="form-item"><label>14.QSL已收</label>
+          <select id="e_qsl_rcv">
+            <option value="N" selected>N（未收）</option>
+            <option value="Y">Y（已收）</option>
+          </select>
+        </div>
         <div class="form-item"><label>15.备注</label><input id="e_remark" type="text"></div>
+        <div class="form-item"><label>16.是否卫星模式</label>
+          <select id="e_sat_flag" onchange="onSatChange('e_')">
+            <option value="否" selected>否</option>
+            <option value="是">是</option>
+          </select>
+        </div>
+        <div class="form-item"><label>17.卫星名称</label>
+          <input list="satNames" id="e_sat_name" type="text" disabled>
+        </div>
+        <div class="form-item"><label>18.卫星模式</label>
+          <input list="satModes" id="e_sat_mode" type="text" disabled>
+        </div>
       </div>
       <div class="btns-row">
         <button class="btn-save" onclick="submitEdit()">保存修改</button>
@@ -152,6 +221,8 @@ let currentPage = 1;
 let totalCount = 0;
 let searchKeyword = "";
 let debounceTimer = null;
+//跨页选中的 ts 集合（用于只导出选中的 QSO）
+let selectedTs = new Set();
 function debounceSearch(){
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(()=>{
@@ -190,6 +261,87 @@ function escapeHtml(str){
   if(!str) return '';
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
+
+//编码自适应：先按 UTF-8 解码，出现替换字符(乱码)再按 GBK 解码
+function decodeBuffer(buffer){
+  const bytes = new Uint8Array(buffer);
+  let txt = '';
+  try {
+    txt = new TextDecoder('utf-8', {fatal:false}).decode(bytes);
+  } catch(e){ txt = ''; }
+  if(txt.indexOf('\uFFFD') === -1) return txt;
+  try {
+    return new TextDecoder('gbk', {fatal:false}).decode(bytes);
+  } catch(e){
+    return txt;
+  }
+}
+// ---------- 频率 → ADIF 波段 ----------
+//区间取左闭右开，单位 MHz；数值按 ITU 区域1/中国常用划分
+const BAND_TABLE = [
+  [1.8,    2.0,    '160m'],
+  [3.5,    4.0,    '80m'],
+  [5.3,    5.4,    '60m'],
+  [7.0,    7.3,    '40m'],
+  [10.1,   10.15,  '30m'],
+  [14.0,   14.35,  '20m'],
+  [18.068, 18.168, '17m'],
+  [21.0,   21.45,  '15m'],
+  [24.89,  24.99,  '12m'],
+  [28.0,   29.7,   '10m'],
+  [50,     54,     '6m'],
+  [144,    148,    '2m'],
+  [430,    440,    '70cm'],
+  [1240,   1300,   '23cm'],
+  [2300,   2450,   '13cm'],
+  [5650,   5925,   '6cm'],
+  [10000,  10500,  '3cm']
+];
+function freqToBand(mhz){
+  const f = parseFloat(String(mhz==null?'':mhz).replace(',','.'));
+  if(!isFinite(f) || f <= 0) return '';
+  for(const b of BAND_TABLE){
+    if(f >= b[0] && f < b[1]) return b[2];
+  }
+  return '';
+}
+//频率输入时实时刷新旁边的波段标签
+window.onFreqInput = function(inputEl, tipId){
+  if(!inputEl) return;
+  const tip = document.getElementById(tipId);
+  if(!tip) return;
+  const band = freqToBand(inputEl.value);
+  tip.textContent = band || '—';
+  tip.className = 'band-tip' + (band ? ' has-band' : '');
+};
+//QSL 统一成 ADIF 单字母（Y/N/R/Q/I），兼容历史中文写法
+function qslToLetter(raw){
+  const v = (raw||'').trim();
+  if(!v) return '';
+  const u = v.toUpperCase();
+  if(u==='Y'||u==='N'||u==='R'||u==='Q'||u==='I') return u;
+  const map = {'是':'Y','有':'Y','已发':'Y','已寄出':'Y','已收':'Y','无':'N','否':'N','待发':'N','待寄':'N','未发':'N'};
+  if(map[v]) return map[v];
+  if(v.indexOf('已') >= 0) return 'Y';   //如 "1127已写" 视为已发
+  return 'N';
+}
+//把记录里的旧值塞进下拉框：标准值直接命中，历史中文值追加临时项避免被清空
+function setSelectWithLegacy(selId, val){
+  const sel = document.getElementById(selId);
+  if(!sel) return;
+  Array.from(sel.querySelectorAll('option[data-legacy]')).forEach(o=>o.remove());
+  const v = (val||'').trim();
+  if(!v){ sel.value = 'N'; return; }
+  const u = v.toUpperCase();
+  if(u==='Y'||u==='N'){ sel.value = u; return; }
+  const opt = document.createElement('option');
+  opt.value = v;
+  opt.textContent = v + '（旧值，请改成 Y/N）';
+  opt.setAttribute('data-legacy','1');
+  sel.appendChild(opt);
+  sel.value = v;
+}
+
 const els = {
   call_sign: document.getElementById('call_sign'),
   log_date: document.getElementById('log_date'),
@@ -206,6 +358,29 @@ const els = {
   qsl_sent: document.getElementById('qsl_sent'),
   qsl_rcv: document.getElementById('qsl_rcv'),
   remark: document.getElementById('remark'),
+  sat_flag: document.getElementById('sat_flag'),
+  sat_name: document.getElementById('sat_name'),
+  sat_mode: document.getElementById('sat_mode'),
+};
+
+//【卫星字段联动】否 → 清空并禁用；是 → 启用，空值补默认 ARISS / FM
+window.onSatChange = function(prefix){
+  const satSel = document.getElementById(prefix+'sat_flag');
+  const nameEl = document.getElementById(prefix+'sat_name');
+  const modeEl = document.getElementById(prefix+'sat_mode');
+  if(!satSel || !nameEl || !modeEl) return;
+  const on = satSel.value === '是';
+  if(on){
+    nameEl.disabled = false;
+    modeEl.disabled = false;
+    if(!nameEl.value.trim()) nameEl.value = 'ARISS';
+    if(!modeEl.value.trim()) modeEl.value = 'FM';
+  }else{
+    nameEl.value = '';
+    modeEl.value = '';
+    nameEl.disabled = true;
+    modeEl.disabled = true;
+  }
 };
 
 window.doLogin = async function(){
@@ -247,6 +422,10 @@ window.doLogin = async function(){
     document.getElementById('loginScreen').style.display="none";
     document.getElementById('mainApp').style.display="block";
     setDefaultDate();
+    onSatChange('');
+    els.qsl_sent.value = 'N';
+    els.qsl_rcv.value = 'N';
+    onFreqInput(els.freq, 'bandTip');
     await fetchPageData();
     document.getElementById('syncStatus').innerText="✅云端连接正常";
   } catch (err) {
@@ -262,6 +441,7 @@ window.doLogout = async function(){
   document.getElementById('mainApp').style.display="none";
   document.getElementById('loginScreen').style.display="flex";
   editingOriginRecord=null;
+  selectedTs.clear();
 };
 
 function setDefaultDate(){
@@ -299,6 +479,16 @@ async function fetchPageData(){
   totalCount = count;
   renderTable(data||[]);
   renderPagination();
+  updateSelInfo();
+}
+
+//卫星字段的展示文本：否 / ARISS-FM
+function satText(r){
+  if((r.prop_mode||'').toUpperCase() !== 'SAT') return '否';
+  const n = (r.sat_name||'').trim();
+  const m = (r.sat_mode||'').trim();
+  if(n && m) return `${n}-${m}`;
+  return n || m || '是';
 }
 
 function renderTable(list){
@@ -307,9 +497,11 @@ function renderTable(list){
     wrap.innerHTML = `<p>暂无匹配记录</p>`;
     return;
   }
-  let html = `<p>共 ${totalCount} 条记录</p><table><thead><tr><th>对方呼号</th><th>日期</th><th>时间</th><th>模式</th><th>频率</th><th>RST发出</th><th>RST接收</th><th>对端功率</th><th>本端功率</th><th>对端QTH</th><th>本端QTH</th><th>对端设备</th><th>QSL已发</th><th>QSL已收</th><th>备注</th><th>操作</th></tr></thead><tbody>`;
+  let html = `<p>共 ${totalCount} 条记录</p><table><thead><tr><th class="chk-col"><input type="checkbox" id="chkAllPage" onclick="toggleAllPage(this.checked)" title="全选本页"></th><th>对方呼号</th><th>日期</th><th>时间</th><th>模式</th><th>频率</th><th>RST发出</th><th>RST接收</th><th>对端功率</th><th>本端功率</th><th>对端QTH</th><th>本端QTH</th><th>对端设备</th><th>QSL已发</th><th>QSL已收</th><th>备注</th><th>卫星</th><th>操作</th></tr></thead><tbody>`;
   list.forEach((r)=>{
+    const checked = selectedTs.has(Number(r.ts));
     html+=`<tr>
+<td class="chk-col"><input type="checkbox" class="row-chk" data-ts="${r.ts}" ${checked?'checked':''} onclick="toggleSelect(${r.ts}, this.checked)"></td>
 <td>${escapeHtml(r.call_sign)}</td>
 <td>${escapeHtml(r.log_date)}</td>
 <td>${escapeHtml(r.log_time)}</td>
@@ -325,6 +517,7 @@ function renderTable(list){
 <td>${escapeHtml(r.qsl_sent)}</td>
 <td>${escapeHtml(r.qsl_rcv)}</td>
 <td>${escapeHtml(r.remark)}</td>
+<td>${escapeHtml(satText(r))}</td>
 <td><button class="btn-edit" onclick="openEdit(${r.ts})">修改</button><button class="btn-del" onclick="deleteRecord(${r.ts})">删除</button></td>
 </tr>`;
   });
@@ -343,13 +536,13 @@ function renderPagination(){
   document.getElementById("paginationWrap").innerHTML = html;
 }
 
-//新增：输入页码跳转
+//输入页码跳转
 window.jumpPage = async function(){
   const totalPage = Math.ceil(totalCount / pageSize);
   const inputDom = document.getElementById("jumpPageInput");
   const p = Number(inputDom.value.trim());
   if(isNaN(p) || p<1 || p>totalPage){
-    alert("请输入有效的页码，范围1‑"+totalPage);
+    alert("请输入有效的页码，范围 1-"+totalPage);
     return;
   }
   currentPage = p;
@@ -369,6 +562,40 @@ window.doSearch = async function(){
   await fetchPageData();
 };
 
+// ---------- 勾选相关 ----------
+window.toggleSelect = function(ts, checked){
+  const key = Number(ts);
+  if(checked) selectedTs.add(key); else selectedTs.delete(key);
+  updateSelInfo();
+};
+
+window.toggleAllPage = function(checked){
+  document.querySelectorAll('.row-chk').forEach(el=>{
+    const ts = Number(el.dataset.ts);
+    el.checked = checked;
+    if(checked) selectedTs.add(ts); else selectedTs.delete(ts);
+  });
+  updateSelInfo();
+};
+
+window.clearSelection = function(){
+  selectedTs.clear();
+  document.querySelectorAll('.row-chk').forEach(el=>{el.checked=false;});
+  const all = document.getElementById('chkAllPage');
+  if(all) all.checked = false;
+  updateSelInfo();
+};
+
+function updateSelInfo(){
+  const el = document.getElementById('selInfo');
+  if(el) el.innerText = `已选 ${selectedTs.size} 条`;
+  const all = document.getElementById('chkAllPage');
+  if(all){
+    const boxes = document.querySelectorAll('.row-chk');
+    all.checked = boxes.length>0 && Array.from(boxes).every(b=>b.checked);
+  }
+}
+
 window.saveRecord = async function(){
   const rec = {
     call_sign: els.call_sign.value.trim(),
@@ -386,6 +613,9 @@ window.saveRecord = async function(){
     qsl_sent: els.qsl_sent.value.trim(),
     qsl_rcv: els.qsl_rcv.value.trim(),
     remark: els.remark.value.trim(),
+    prop_mode: els.sat_flag.value==='是' ? 'SAT' : '',
+    sat_name: els.sat_flag.value==='是' ? els.sat_name.value.trim() : '',
+    sat_mode: els.sat_flag.value==='是' ? els.sat_mode.value.trim() : '',
     ts: Date.now()
   };
   const {error}=await supabaseClient.schema('public').from('ham_logs').insert([rec]);
@@ -399,8 +629,13 @@ window.saveRecord = async function(){
 
 window.clearForm = function(){
   Object.values(els).forEach(input=>input.value='');
+  els.sat_flag.value = '否';
+  els.qsl_sent.value = 'N';
+  els.qsl_rcv.value = 'N';
+  onSatChange('');
   setDefaultDate();
   els.freq.value = '438.500';
+  onFreqInput(els.freq, 'bandTip');
 };
 
 window.deleteRecord = async function(ts){
@@ -410,6 +645,7 @@ window.deleteRecord = async function(ts){
     alert("删除失败:"+error.message);
     return;
   }
+  selectedTs.delete(Number(ts));
   await fetchPageData();
 };
 
@@ -422,6 +658,7 @@ window.closeModal = function(){
 window.submitEdit = async function(){
   if(!editingOriginRecord) return;
   const targetTs = Number(document.getElementById('editTs').value);
+  const eIsSat = document.getElementById('e_sat_flag').value === '是';
   const updateObj = {
     call_sign: document.getElementById('e_call_sign').value.trim(),
     log_date: document.getElementById('e_log_date').value.trim(),
@@ -438,6 +675,9 @@ window.submitEdit = async function(){
     qsl_sent: document.getElementById('e_qsl_sent').value.trim(),
     qsl_rcv: document.getElementById('e_qsl_rcv').value.trim(),
     remark: document.getElementById('e_remark').value.trim(),
+    prop_mode: eIsSat ? 'SAT' : '',
+    sat_name: eIsSat ? document.getElementById('e_sat_name').value.trim() : '',
+    sat_mode: eIsSat ? document.getElementById('e_sat_mode').value.trim() : '',
   };
   const {error}=await supabaseClient.schema('public').from('ham_logs').update(updateObj).eq('ts',targetTs);
   if(error){
@@ -449,15 +689,15 @@ window.submitEdit = async function(){
   alert("修改已同步云端保存");
 };
 
-//导出CSV：导出全部数据，忽略分页
+//导出CSV：导出全部数据，忽略分页（卫星字段追加在时间戳之后，兼容旧文件）
 window.exportCsv = async function(){
   const {data,error} = await supabaseClient.schema('public').from('ham_logs').select('*').order('ts',{ascending:false});
   if(error||!data||data.length===0){alert('暂无日志记录');return;}
-  const headers = ["对方呼号","日期","时间","模式","频率","RST发出","RST接收","对端功率","本端功率","对端QTH","本端QTH","对端设备","QSL已发","QSL已收","备注","时间戳"];
+  const headers = ["对方呼号","日期","时间","模式","频率","RST发出","RST接收","对端功率","本端功率","对端QTH","本端QTH","对端设备","QSL已发","QSL已收","备注","时间戳","是否卫星模式","卫星名称","卫星模式"];
   function csvCell(s){s = String(s??'').replace(/"/g,'""');return `"${s}"`;}
   let lines = [headers.map(csvCell).join(',')];
   data.forEach(r=>{
-    const row = [r.call_sign,r.log_date,r.log_time,r.mode,r.freq,r.rst_sent,r.rst_rcv,r.pwr_other,r.pwr_my,r.qth_other,r.qth_my,r.device_other,r.qsl_sent,r.qsl_rcv,r.remark,r.ts].map(csvCell);
+    const row = [r.call_sign,r.log_date,r.log_time,r.mode,r.freq,r.rst_sent,r.rst_rcv,r.pwr_other,r.pwr_my,r.qth_other,r.qth_my,r.device_other,r.qsl_sent,r.qsl_rcv,r.remark,r.ts,((r.prop_mode||'').toUpperCase()==='SAT'?'是':'否'),r.sat_name||'',r.sat_mode||''].map(csvCell);
     lines.push(row.join(','));
   });
   const csvText = lines.join('\n');
@@ -473,7 +713,7 @@ window.handleImportCsv = async function(evt){
   const file = evt.target.files[0];if(!file) return;
   const reader = new FileReader();
   reader.onload = async function(e){
-    const text = e.target.result;
+    const text = decodeBuffer(e.target.result);
     const linesRaw = text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim()!=='');
     const insertBatch = [];
     for(let lineIdx=1;lineIdx<linesRaw.length;lineIdx++){
@@ -501,7 +741,10 @@ window.handleImportCsv = async function(evt){
         qsl_sent:cells[12]||'',
         qsl_rcv:cells[13]||'',
         remark:cells[14]||'',
-        ts: Number(cells[15])||Date.now()+lineIdx
+        ts: Number(cells[15])||Date.now()+lineIdx,
+        prop_mode: /^(是|SAT)$/i.test((cells[16]||'').trim()) ? 'SAT' : '',
+        sat_name: (cells[17]||'').trim(),
+        sat_mode: (cells[18]||'').trim()
       });
     }
     if(insertBatch.length>0){
@@ -512,100 +755,216 @@ window.handleImportCsv = async function(evt){
     }
     evt.target.value='';
   };
-  reader.readAsText(file);
+  reader.readAsArrayBuffer(file);
 };
 
-//导出ADIF：导出全部数据，忽略分页
-window.exportAdif = async function(){
-  const {data,error} = await supabaseClient.schema('public').from('ham_logs').select('*').order('ts',{ascending:false});
-  if(error||!data||data.length===0){alert('暂无日志记录');return;}
-  let adif = "ADIF Export by HAM Log Supabase\n<ADIF_VER:5>3.1.4\n<PROGRAMID:14>BrowserSupabase\n<EOH>\n";
-  for(const r of data){
-    adif += `<QSO_DATE:8>${(r.log_date||'').replace(/-/g,'')}`;
-    adif += `<TIME_ON:6>${(r.log_time||'').replace(/:/g,'')}`;
-    adif += `<CALL:${(r.call_sign||'').length}>${r.call_sign||''}`;
-    adif += `<MODE:${(r.mode||'').length}>${r.mode||''}`;
-    adif += `<FREQ:${(r.freq||'').length}>${r.freq||''}`;
-    adif += `<RST_SENT:${(r.rst_sent||'').length}>${r.rst_sent||''}`;
-    adif += `<RST_RCVD:${(r.rst_rcv||'').length}>${r.rst_rcv||''}`;
-    adif += `<QTH:${(r.qth_other||'').length}>${r.qth_other||''}`;
-    adif += `<MY_QTH:${(r.qth_my||'').length}>${r.qth_my||''}`;
-    adif += `<NOTES:${(r.remark||'').length}>${r.remark||''}`;
-    adif += `<QSL_SENT:${(r.qsl_sent||'').length}>${r.qsl_sent||''}`;
-    adif += `<QSL_RCVD:${(r.qsl_rcv||'').length}>${r.qsl_rcv||''}`;
-    adif += `<COMMENT:${(r.device_other||'').length}>${r.device_other||''}`;
-    adif += `<EOR>\n`;
+// ---------- ADIF 导出 ----------
+//ADIF 长度按 UTF-8 字节算（中文字符占3字节），空值直接不输出
+function adifTag(tag, value){
+  const v = (value===null||value===undefined) ? '' : String(value);
+  if(v === '') return '';
+  const len = new TextEncoder().encode(v).length;
+  return `<${tag}:${len}>${v}\n`;
+}
+
+function buildAdif(rows){
+  let out = "ADIF Export from HAM Log (Supabase) by BD1EXG\n";
+  out += "Logbook web app export\n";
+  out += "<ADIF_VER:5>3.1.4\n";
+  out += "<PROGRAMID:15>BrowserSupabase\n";
+  out += "<EOH>\n";
+
+  for(const r of rows){
+    let t = (r.log_time||'').replace(/:/g,'').replace(/[^0-9]/g,'');
+    if(t.length === 4) t += '00';
+    out += adifTag('QSO_DATE', (r.log_date||'').replace(/[^0-9]/g,''));
+    out += adifTag('TIME_ON', t);
+    out += adifTag('CALL', r.call_sign);
+    out += adifTag('MODE', r.mode);
+    out += adifTag('FREQ', r.freq);
+    out += adifTag('BAND', freqToBand(r.freq));
+    out += adifTag('RST_SENT', r.rst_sent);
+    out += adifTag('RST_RCVD', r.rst_rcv);
+    out += adifTag('QTH', r.qth_other);
+    out += adifTag('MY_QTH', r.qth_my);
+    out += adifTag('NOTES', r.remark);
+    out += adifTag('COMMENT', r.device_other);
+    //QSL已发：直接输出标准 QSL_SENT（Y/N），不再写私有 APP_HAMLOG_QSL_SENT
+    const qsLetter = qslToLetter(r.qsl_sent);
+    if(qsLetter) out += adifTag('QSL_SENT', qsLetter);
+    //QSL已收：直接输出标准 QSL_RCVD（Y/N），不再写私有 APP_HAMLOG_QSL_RCVD
+    const qrLetter = qslToLetter(r.qsl_rcv);
+    if(qrLetter) out += adifTag('QSL_RCVD', qrLetter);
+    //卫星字段：ADIF 标准三件套 PROP_MODE=SAT / SAT_NAME / SAT_MODE
+    const isSat = (r.prop_mode||'').toUpperCase() === 'SAT';
+    if(isSat){
+      out += adifTag('PROP_MODE', 'SAT');
+      out += adifTag('SAT_NAME', r.sat_name);
+      out += adifTag('SAT_MODE', r.sat_mode);
+    }
+    out += '<EOR>\n';
   }
-  const blob = new Blob([adif], {type:'text/plain;charset=utf-8'});
+  return out;
+}
+
+function downloadText(content, filename){
+  const blob = new Blob([content], {type:'text/plain;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `ham_log_${new Date().toISOString().slice(0,10)}.adi`;
+  a.download = filename;
   document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+
+//导出ADIF：导出全部数据，忽略分页
+window.exportAdif = async function(){
+  const {data,error} = await supabaseClient.schema('public').from('ham_logs').select('*').order('log_date',{ascending:false}).order('log_time',{ascending:false});
+  if(error||!data||data.length===0){alert('暂无日志记录');return;}
+  downloadText(buildAdif(data), `ham_log_${new Date().toISOString().slice(0,10)}.adi`);
 };
+
+//导出ADIF：只导出勾选的 QSO（可跨页多选）
+window.exportAdifSelected = async function(){
+  if(selectedTs.size === 0){
+    alert('请先在表格左侧勾选要导出的QSO（可跨页勾选）');
+    return;
+  }
+  const ids = Array.from(selectedTs);
+  let rows = [];
+  for(let i=0;i<ids.length;i+=100){
+    const chunk = ids.slice(i, i+100);
+    const {data,error} = await supabaseClient.schema('public').from('ham_logs').select('*').in('ts', chunk);
+    if(error){alert('读取选中记录失败:'+error.message);return;}
+    rows = rows.concat(data||[]);
+  }
+  if(rows.length === 0){alert('未找到选中的记录，可能已被删除');return;}
+  rows.sort((a,b)=>{
+    const ka = (a.log_date||'')+' '+(a.log_time||'');
+    const kb = (b.log_date||'')+' '+(b.log_time||'');
+    return kb.localeCompare(ka);
+  });
+  downloadText(buildAdif(rows), `ham_log_selected_${rows.length}qso_${new Date().toISOString().slice(0,10)}.adi`);
+};
+
+// ---------- ADIF 导入 ----------
+function dateFromAdif(s){
+  const d = (s||'').replace(/[^0-9]/g,'');
+  if(d.length >= 8) return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+  return normalizeDateStr(s||'');
+}
+function timeFromAdif(s){
+  const d = (s||'').replace(/[^0-9]/g,'');
+  if(d.length >= 4) return `${d.slice(0,2)}:${d.slice(2,4)}`;
+  return '';
+}
+
+//把一段 ADIF 文本解析成 {TAG:VALUE} 对象数组
+function parseAdifRecords(text){
+  const result = [];
+  //按 EOR 切分（大小写不敏感），逐段解析
+  const chunks = String(text).split(/<eor\s*>/i);
+  for(let chunk of chunks){
+    let body = chunk;
+    //去掉文件头的 EOH 之前内容
+    const eohMatch = body.match(/<eoh\s*>/i);
+    if(eohMatch && eohMatch.index !== undefined){
+      body = body.slice(eohMatch.index + eohMatch[0].length);
+    }
+    if(!body.trim()) continue;
+
+    //关键：标签名用 ASCII 字母数字下划线，忽略声明长度，值读到下一个 '<' 为止
+    const tagRe = /<\s*([A-Za-z0-9_]+)\s*:\s*\d+\s*(?::\s*[^>]*)?\s*>/g;
+    const positions = [];
+    let m;
+    while((m = tagRe.exec(body)) !== null){
+      positions.push({tag: m[1].toUpperCase(), tagStart: m.index, valueStart: tagRe.lastIndex});
+    }
+    if(positions.length === 0) continue;
+
+    const rec = {};
+    for(let i=0;i<positions.length;i++){
+      const start = positions[i].valueStart;
+      const end = (i+1 < positions.length) ? positions[i+1].tagStart : body.length;
+      let val = body.slice(start, end);
+      //值里可能残留换行/回车，统一压成单行
+      val = val.replace(/[\r\n]+/g,' ').trim();
+      rec[positions[i].tag] = val;
+    }
+    result.push(rec);
+  }
+  return result;
+}
 
 window.handleImportAdif = async function(evt){
   const file = evt.target.files[0];if(!file) return;
   const reader = new FileReader();
   reader.onload = async function(e){
-    let text = e.target.result;
-    text = text.replace(/[\r\n]/g," ");
+    const text = decodeBuffer(e.target.result);
+    const parsed = parseAdifRecords(text);
     const records = [];
-    const eorSplit = text.split(/<EOR>/i);
-    for(let recStr of eorSplit){
-      recStr = recStr.trim();
-      if(!recStr) continue;
-      const qso = {
-        call_sign:"",
-        log_date:"",
-        log_time:"",
-        mode:"",
-        freq:"",
-        rst_sent:"",
-        rst_rcv:"",
-        qth_other:"",
-        qth_my:"",
-        remark:"",
-        qsl_sent:"",
-        qsl_rcv:"",
-        device_other:"",
-        pwr_other:"",
-        pwr_my:"",
-        ts:Date.now()+records.length
-      };
-      const fieldRe = /<([A‑Za‑z_]+):(\d+)(?::[^\>]+)?>([^<]+)/g;
-      let m;
-      while((m = fieldRe.exec(recStr))!==null){
-        const tag = m[1].toUpperCase();
-        const len = parseInt(m[2]);
-        const val = m[3].substring(0,len).trim();
-        switch(tag){
-          case "CALL": qso.call_sign = val;break;
-          case "QSO_DATE": qso.log_date = normalizeDateStr(val.replace(/(\d{4})(\d{2})(\d{2})/,"$1‑$2‑$3"));break;
-          case "TIME_ON": qso.log_time = normalizeTimeStr(val.replace(/(\d{2})(\d{2})/,"$1:$2"));break;
-          case "MODE": qso.mode = val;break;
-          case "FREQ": qso.freq = val;break;
-          case "RST_SENT": qso.rst_sent = val;break;
-          case "RST_RCVD": qso.rst_rcv = val;break;
-          case "QTH": qso.qth_other = val;break;
-          case "MY_QTH": qso.qth_my = val;break;
-          case "NOTES": qso.remark = val;break;
-          case "QSL_SENT": qso.qsl_sent = val;break;
-          case "QSL_RCVD": qso.qsl_rcv = val;break;
-          case "COMMENT": qso.device_other = val;break;
-        }
-      }
-      records.push(qso);
+    const now = Date.now();
+    let skipped = 0;
+
+    for(const rec of parsed){
+      const call = (rec.CALL||'').trim();
+      if(!call){ skipped++; continue; }  //没有呼号的记录不入库
+      const satName = (rec.SAT_NAME||'').trim();
+      const satMode = (rec.SAT_MODE||'').trim();
+      //标准字段 PROP_MODE=SAT 即卫星通联；老文件没有时用 SAT_NAME/SAT_MODE 或旧私有字段兜底
+      const propMode = (rec.PROP_MODE||'').trim().toUpperCase();
+      let isSat = '否';
+      if(propMode === 'SAT') isSat = '是';
+      else if(propMode !== '') isSat = '否';                 //TER/ES/MS 等其他传播方式不算卫星
+      else if(rec.APP_HAMLOG_ISSAT === 'Y') isSat = '是';     //兼容本程序旧版本导出的文件
+      else if(rec.APP_HAMLOG_ISSAT === 'N') isSat = '否';
+      else if(satName || satMode) isSat = '是';
+
+      //QSL已发统一落库为 Y/N
+      let qslSent = '';
+      if(rec.QSL_SENT) qslSent = qslToLetter(rec.QSL_SENT);
+      else if(rec.APP_HAMLOG_QSL_SENT) qslSent = qslToLetter(rec.APP_HAMLOG_QSL_SENT);
+      //QSL已收统一落库为 Y/N
+      let qslRcv = '';
+      if(rec.QSL_RCVD) qslRcv = qslToLetter(rec.QSL_RCVD);
+      else if(rec.APP_HAMLOG_QSL_RCVD) qslRcv = qslToLetter(rec.APP_HAMLOG_QSL_RCVD);
+
+      records.push({
+        call_sign: call,
+        log_date: dateFromAdif(rec.QSO_DATE||''),
+        log_time: timeFromAdif(rec.TIME_ON||''),
+        mode: (rec.MODE||rec.SUBMODE||'').trim(),
+        freq: (rec.FREQ||'').trim(),
+        rst_sent: (rec.RST_SENT||'').trim(),
+        rst_rcv: (rec.RST_RCVD||'').trim(),
+        pwr_other: (rec.RX_PWR||'').trim(),
+        pwr_my: (rec.TX_PWR||'').trim(),
+        qth_other: (rec.QTH||'').trim(),
+        qth_my: (rec.MY_QTH||rec.MY_CITY||'').trim(),
+        device_other: (rec.COMMENT||rec.MY_RIG||'').trim(),
+        qsl_sent: qslSent,
+        qsl_rcv: qslRcv,
+        remark: (rec.NOTES||'').trim(),
+        prop_mode: isSat==='是' ? 'SAT' : '',
+        sat_name: isSat==='是' ? (satName || 'ARISS') : '',
+        sat_mode: isSat==='是' ? (satMode || 'FM') : '',
+        ts: now + records.length
+      });
     }
-    if(records.length>0){
-      const {error}=await supabaseClient.schema('public').from('ham_logs').insert(records);
-      if(error){alert("ADI导入云端失败:"+error.message);return;}
-      alert(`ADIF导入成功，共载入 ${records.length} 条QSO到云端`);
-      await fetchPageData();
+
+    if(records.length === 0){
+      alert(`未从文件里解析出有效QSO。请确认这是标准ADIF格式文件。${skipped?`（跳过无呼号记录 ${skipped} 条）`:''}`);
+      evt.target.value='';
+      return;
     }
+    const {error}=await supabaseClient.schema('public').from('ham_logs').insert(records);
+    if(error){alert("ADI导入云端失败:"+error.message);return;}
+    let msg = `ADIF导入成功，共载入 ${records.length} 条QSO到云端`;
+    if(skipped>0) msg += `；跳过无呼号记录 ${skipped} 条`;
+    alert(msg);
+    await fetchPageData();
     evt.target.value='';
   };
-  reader.readAsText(file);
+  reader.readAsArrayBuffer(file);
 };
 
 async function prefetchOneRecord(ts){
@@ -624,6 +983,7 @@ window.openEdit = async function(ts){
   document.getElementById('e_log_time').value = normalizeTimeStr(r.log_time);
   document.getElementById('e_mode').value = r.mode||'';
   document.getElementById('e_freq').value = r.freq||'';
+  onFreqInput(document.getElementById('e_freq'), 'e_bandTip');
   document.getElementById('e_rst_sent').value = r.rst_sent||'';
   document.getElementById('e_rst_rcv').value = r.rst_rcv||'';
   document.getElementById('e_pwr_other').value = r.pwr_other||'';
@@ -631,14 +991,22 @@ window.openEdit = async function(ts){
   document.getElementById('e_qth_other').value = r.qth_other||'';
   document.getElementById('e_qth_my').value = r.qth_my||'';
   document.getElementById('e_device_other').value = r.device_other||'';
-  document.getElementById('e_qsl_sent').value = r.qsl_sent||'';
-  document.getElementById('e_qsl_rcv').value = r.qsl_rcv||'';
+  setSelectWithLegacy('e_qsl_sent', r.qsl_sent);
+  setSelectWithLegacy('e_qsl_rcv', r.qsl_rcv);
   document.getElementById('e_remark').value = r.remark||'';
+  //卫星字段回填
+  const isSat = ((r.prop_mode||'').toUpperCase() === 'SAT' || (r.is_sat||'') === '是') ? '是' : '否';
+  document.getElementById('e_sat_flag').value = isSat;
+  document.getElementById('e_sat_name').value = r.sat_name||'';
+  document.getElementById('e_sat_mode').value = r.sat_mode||'';
+  onSatChange('e_');
   document.getElementById('editModal').classList.add("active");
 };
 
 window.onload = function(){
   supabaseClient = window.supabase.createClient(SUPABASE_URL,SUPABASE_PUB_KEY);
+  onSatChange('');
+  onFreqInput(els.freq, 'bandTip');
 };
 </script>
 </body>
