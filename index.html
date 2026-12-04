@@ -38,6 +38,11 @@ th{background:#f1f3f5;}
 .sel-info{font-size:13px;color:#2b7cd3;}
 .chk-col{width:34px;text-align:center;}
 .freq-row{display:flex;gap:8px;align-items:center;}
+.utc-toggle{display:flex;align-items:center;gap:6px;font-size:13px;color:#444;cursor:pointer;user-select:none;
+  padding:6px 10px;border:1px dashed #c8ccd1;border-radius:6px;background:#fff;}
+.utc-toggle input{width:16px;height:16px;margin:0;cursor:pointer;}
+.utc-toggle.active{background:#eaf4ff;border-color:#8fc0ea;color:#17629b;}
+.utc-toggle.nosat.active{background:#fff4e5;border-color:#f0c186;color:#9a5a09;}
 .band-tip{min-width:58px;text-align:center;font-size:13px;font-weight:600;padding:8px 10px;border-radius:6px;
   background:#eef0f2;color:#999;border:1px solid #e0e2e5;white-space:nowrap;transition:all .15s;}
 .band-tip.has-band{background:#e8f5ee;color:#1f7a4d;border-color:#cfe8dc;}
@@ -144,6 +149,12 @@ th{background:#f1f3f5;}
       <button class="btn-export" onclick="exportAdif()">导出ADIF(.adi)(全部)</button>
       <button class="btn-export" onclick="exportAdifSelected()">导出选中QSO(ADIF)</button>
       <button class="btn-mini" onclick="clearSelection()">清空勾选</button>
+      <label class="utc-toggle" title="勾选后 QSO_DATE / TIME_ON 按北京时间减8小时输出，跨天自动回退日期">
+        <input type="checkbox" id="exportUtc"> 导出ADIF时转UTC（−8h）
+      </label>
+      <label class="utc-toggle" title="勾选后不输出 PROP_MODE:SAT / SAT_NAME / SAT_MODE，用于 QRZ 请求确认（避免被判为 assisted contact）">
+        <input type="checkbox" id="exportNoSat"> 去掉卫星信息
+      </label>
       <span class="sel-info" id="selInfo">已选 0 条</span>
     </div>
     <div class="btns-row">
@@ -767,7 +778,35 @@ function adifTag(tag, value){
   return `<${tag}:${len}>${v}\n`;
 }
 
-function buildAdif(rows){
+//北京时间(UTC+8) → UTC：QSO_DATE 与 TIME_ON 一起换算，跨天自动回退日期
+function beijingToUtc(dateStr, timeStr){
+  const y  = +dateStr.slice(0,4);
+  const mo = +dateStr.slice(4,6);
+  const d  = +dateStr.slice(6,8);
+  const hh = +timeStr.slice(0,2);
+  const mi = +timeStr.slice(2,4);
+  const ss = +timeStr.slice(4,6);
+  if(!y || !mo || !d || isNaN(hh) || isNaN(mi) || isNaN(ss)) return {date:dateStr, time:timeStr};
+  //用 Date.UTC 构造，再减 8 小时，最后一律用 getUTC* 取回，避免受本地时区干扰
+  const ms = Date.UTC(y, mo-1, d, hh, mi, ss) - 8*60*60*1000;
+  const dt = new Date(ms);
+  return {
+    date: `${dt.getUTCFullYear()}${String(dt.getUTCMonth()+1).padStart(2,'0')}${String(dt.getUTCDate()).padStart(2,'0')}`,
+    time: `${String(dt.getUTCHours()).padStart(2,'0')}${String(dt.getUTCMinutes()).padStart(2,'0')}${String(dt.getUTCSeconds()).padStart(2,'0')}`
+  };
+}
+//读取界面上的 UTC 开关
+function isUtcExport(){
+  const cb = document.getElementById('exportUtc');
+  return !!(cb && cb.checked);
+}
+//读取“去掉卫星信息”开关
+function isNoSatExport(){
+  const cb = document.getElementById('exportNoSat');
+  return !!(cb && cb.checked);
+}
+
+function buildAdif(rows, toUtc, noSat){
   let out = "ADIF Export from HAM Log (Supabase) by BD1EXG\n";
   out += "Logbook web app export\n";
   out += "<ADIF_VER:5>3.1.4\n";
@@ -777,7 +816,13 @@ function buildAdif(rows){
   for(const r of rows){
     let t = (r.log_time||'').replace(/:/g,'').replace(/[^0-9]/g,'');
     if(t.length === 4) t += '00';
-    out += adifTag('QSO_DATE', (r.log_date||'').replace(/[^0-9]/g,''));
+    let dOut = (r.log_date||'').replace(/[^0-9]/g,'');
+    if(toUtc && dOut.length === 8 && t.length === 6){
+      const c = beijingToUtc(dOut, t);
+      dOut = c.date;
+      t = c.time;
+    }
+    out += adifTag('QSO_DATE', dOut);
     out += adifTag('TIME_ON', t);
     out += adifTag('CALL', r.call_sign);
     out += adifTag('MODE', r.mode);
@@ -797,7 +842,8 @@ function buildAdif(rows){
     if(qrLetter) out += adifTag('QSL_RCVD', qrLetter);
     //卫星字段：ADIF 标准三件套 PROP_MODE=SAT / SAT_NAME / SAT_MODE
     const isSat = (r.prop_mode||'').toUpperCase() === 'SAT';
-    if(isSat){
+    //noSat=true 时不写 PROP_MODE/SAT_NAME/SAT_MODE，供 QRZ 请求确认使用
+    if(isSat && !noSat){
       out += adifTag('PROP_MODE', 'SAT');
       out += adifTag('SAT_NAME', r.sat_name);
       out += adifTag('SAT_MODE', r.sat_mode);
@@ -820,7 +866,10 @@ function downloadText(content, filename){
 window.exportAdif = async function(){
   const {data,error} = await supabaseClient.schema('public').from('ham_logs').select('*').order('log_date',{ascending:false}).order('log_time',{ascending:false});
   if(error||!data||data.length===0){alert('暂无日志记录');return;}
-  downloadText(buildAdif(data), `ham_log_${new Date().toISOString().slice(0,10)}.adi`);
+  const utc = isUtcExport();
+  const noSat = isNoSatExport();
+  const tag = (utc?'_utc':'') + (noSat?'_nosat':'');
+  downloadText(buildAdif(data, utc, noSat), `ham_log_${new Date().toISOString().slice(0,10)}${tag}.adi`);
 };
 
 //导出ADIF：只导出勾选的 QSO（可跨页多选）
@@ -843,7 +892,10 @@ window.exportAdifSelected = async function(){
     const kb = (b.log_date||'')+' '+(b.log_time||'');
     return kb.localeCompare(ka);
   });
-  downloadText(buildAdif(rows), `ham_log_selected_${rows.length}qso_${new Date().toISOString().slice(0,10)}.adi`);
+  const utc = isUtcExport();
+  const noSat = isNoSatExport();
+  const tag = (utc?'_utc':'') + (noSat?'_nosat':'');
+  downloadText(buildAdif(rows, utc, noSat), `ham_log_selected_${rows.length}qso_${new Date().toISOString().slice(0,10)}${tag}.adi`);
 };
 
 // ---------- ADIF 导入 ----------
@@ -1005,6 +1057,17 @@ window.openEdit = async function(ts){
 
 window.onload = function(){
   supabaseClient = window.supabase.createClient(SUPABASE_URL,SUPABASE_PUB_KEY);
+  //两个导出开关的高亮联动
+  [['exportUtc',''],['exportNoSat','nosat']].forEach(function(pair){
+    const box = document.getElementById(pair[0]);
+    if(!box) return;
+    box.addEventListener('change', function(){
+      const cls = this.parentElement.classList;
+      cls.toggle('active', this.checked);
+      if(pair[1]) cls.toggle(pair[1], true);
+    });
+    if(pair[1]) box.parentElement.classList.add(pair[1]);
+  });
   onSatChange('');
   onFreqInput(els.freq, 'bandTip');
 };
