@@ -82,7 +82,10 @@ th{background:#f1f3f5;}
 <div id="mainApp" style="display:none;">
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <h1>HAM 通联日志（Supabase云端版）</h1>
-    <button class="btn-del" onclick="doLogout()">退出登录</button>
+    <div style="display:flex;gap:14px;align-items:center;">
+      <a href="qsl.html" style="font-size:15px;">📮 收到的 QSL 卡片</a>
+      <button class="btn-del" onclick="doLogout()">退出登录</button>
+    </div>
   </div>
   <div class="status-tip" id="syncStatus">正在连接云端...</div>
   <div class="card">

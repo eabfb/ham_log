@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>收到的 QSL 卡片 · HAM 日志</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui, sans-serif;}
+body{max-width:1200px;margin:20px auto;padding:0 16px;background:#f7f8fa;}
+h1{text-align:center;font-size:22px;}
+h2{color:#222;margin-top:0;font-size:18px;}
+a{color:#2b7cd3;text-decoration:none;}
+.top-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;}
+.top-bar .links{display:flex;gap:14px;align-items:center;font-size:14px;}
+.card{background:#fff;padding:20px;border-radius:10px;box-shadow:0 1px 4px #0002;margin-bottom:20px;}
+.search-bar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;}
+.search-bar input[type=text]{flex:1;max-width:360px;}
+button{padding:9px 18px;border:none;border-radius:6px;cursor:pointer;font-size:15px;}
+.btn-primary{background:#2b7cd3;color:white;}
+.btn-ghost{background:#eef0f2;color:#333;}
+.btn-del{background:#dd4444;color:white;padding:5px 10px;font-size:12px;}
+.btn-edit{background:#4477dd;color:white;padding:5px 10px;font-size:12px;margin-right:6px;}
+input,select,textarea{padding:8px 10px;border:1px solid #ccc;border-radius:6px;font-size:15px;width:100%;}
+textarea{resize:vertical;min-height:60px;}
+label{font-size:14px;margin-bottom:4px;color:#444;display:block;}
+/* 卡片相册网格 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;}
+.qsl-card{background:#fff;border:1px solid #e6e8ea;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;}
+.qsl-card .thumb{width:100%;aspect-ratio:3/2;background:#eef0f2;cursor:zoom-in;display:flex;align-items:center;justify-content:center;}
+.qsl-card .thumb img{width:100%;height:100%;object-fit:cover;}
+.qsl-card .thumb .no-img{color:#aaa;font-size:13px;}
+.qsl-card .body{padding:12px;flex:1;display:flex;flex-direction:column;gap:6px;}
+.qsl-card .callsign{font-weight:700;font-size:16px;color:#1f2937;}
+.qsl-card .meta{font-size:13px;color:#555;}
+.qsl-card .notes{font-size:13px;color:#666;white-space:normal;}
+.qsl-card .foot{padding:10px 12px;border-top:1px solid #f0f1f3;display:flex;justify-content:space-between;align-items:center;}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#eef4ff;color:#2b7cd3;}
+.stat{font-size:14px;color:#666;}
+/* 弹窗 */
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;z-index:100;}
+.modal.active{display:flex;}
+.modal-content{background:#fff;padding:22px;border-radius:10px;max-width:560px;width:92%;max-height:90vh;overflow:auto;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.form-item{display:flex;flex-direction:column;}
+.form-item.full{grid-column:1/3;}
+.modal-actions{display:flex;gap:10px;margin-top:16px;justify-content:flex-end;}
+.status-tip{font-size:13px;color:#2b7cd3;margin:8px 0;}
+.err-text{color:#d03030;font-size:13px;margin-top:8px;}
+/* 大图预览 */
+.preview-modal{background:rgba(0,0,0,0.85);}
+.preview-modal img{max-width:92vw;max-height:88vh;border-radius:8px;}
+.login-modal{position:fixed;inset:0;background:#fff;display:flex;align-items:center;justify-content:center;z-index:9999;}
+.login-box{padding:24px;background:#fff;border-radius:10px;box-shadow:0 2px 12px #0003;min-width:320px;}
+#loginBtn:disabled{opacity:.7;cursor:not-allowed;}
+@media(max-width:560px){.form-grid{grid-template-columns:1fr;}.form-item.full{grid-column:auto;}}
+</style>
+</head>
+<body>
+
+<!-- 登录 -->
+<div id="loginScreen" class="login-modal">
+  <div class="login-box">
+    <h3>🔐 登录（与日志同一账号）</h3>
+    <div class="form-item" style="margin-top:8px;">
+      <label>用户名/邮箱</label>
+      <input id="loginEmail" type="text">
+    </div>
+    <div class="form-item" style="margin-top:8px;">
+      <label>密码</label>
+      <input id="loginPwd" type="password">
+    </div>
+    <div style="margin-top:16px;">
+      <button id="loginBtn" class="btn-primary" onclick="doLogin()">登录</button>
+    </div>
+    <div id="loginError" class="err-text"></div>
+  </div>
+</div>
+
+<div id="mainApp" style="display:none;">
+  <div class="top-bar">
+    <h1>📮 收到的 QSL 卡片</h1>
+    <div class="links">
+      <a href="index.html">← 返回通联日志</a>
+      <button class="btn-ghost" onclick="doLogout()">退出登录</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="search-bar">
+      <input id="searchCall" type="text" placeholder="按呼号 / 备注筛选，留空显示全部" oninput="renderGallery()">
+      <button class="btn-primary" onclick="openAddModal()">＋ 新增卡片</button>
+      <span class="stat" id="statTip"></span>
+    </div>
+    <div id="galleryWrap"><p>加载中…</p></div>
+  </div>
+</div>
+
+<!-- 新增 / 编辑弹窗 -->
+<div id="cardModal" class="modal">
+  <div class="modal-content">
+    <h2 id="modalTitle">新增 QSL 卡片</h2>
+    <input type="hidden" id="c_id">
+    <div class="form-grid">
+      <div class="form-item">
+        <label>对方呼号 *</label>
+        <input id="c_call_sign" type="text" placeholder="例如 BD1EXG">
+      </div>
+      <div class="form-item">
+        <label>收到日期</label>
+        <input id="c_received_date" type="date">
+      </div>
+      <div class="form-item">
+        <label>收到方式</label>
+        <select id="c_via">
+          <option value="邮局">邮局</option>
+          <option value="OQRS">OQRS</option>
+          <option value="QRZ">QRZ</option>
+          <option value="直接交换">直接交换</option>
+          <option value="LoTW实体卡">LoTW 实体卡</option>
+          <option value="其他">其他</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>关联通联（可选）</label>
+        <select id="c_qso_ts">
+          <option value="">— 不关联 —</option>
+        </select>
+      </div>
+      <div class="form-item full">
+        <label>卡片照片（可选，可只录文字）</label>
+        <input id="c_file" type="file" accept="image/*">
+        <div id="c_existing" style="font-size:13px;color:#666;margin-top:6px;"></div>
+      </div>
+      <div class="form-item full">
+        <label>备注</label>
+        <textarea id="c_notes" placeholder="卡片图案、邮票、寄来的问候语等"></textarea>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn-primary" id="saveBtn" onclick="saveCard()">保存</button>
+    </div>
+    <div id="cardError" class="err-text"></div>
+  </div>
+</div>
+
+<!-- 大图预览 -->
+<div id="previewModal" class="modal preview-modal" onclick="closePreview()">
+  <img id="previewImg" alt="卡片大图">
+</div>
+
+<script>
+const SUPABASE_URL = "https://isplkkksnsdiuolmyrxe.supabase.co";
+const SUPABASE_PUB_KEY = "sb_publishable_gSvSoF4pq1A7cY1M7deA3g_yz6kGQUj";
+const BUCKET = "qsl-cards";
+
+let supabaseClient = null;
+let cards = [];
+let qsoList = [];
+let editingId = null;
+
+function todayStr(){
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function escapeHtml(str){
+  if(!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ---------- 登录 ----------
+window.doLogin = async function(){
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true; btn.innerText = "登录中…";
+  const loginInput = document.getElementById('loginEmail').value.trim();
+  const pw = document.getElementById('loginPwd').value;
+  document.getElementById('loginError').innerText = '';
+  if(!loginInput || !pw){ document.getElementById('loginError').innerText = "请填写账号与密码"; btn.disabled=false; btn.innerText="登录"; return; }
+
+  let loginEmail = loginInput;
+  if(!loginInput.includes('@')){
+    const {data:up, error:qErr} = await supabaseClient
+      .from('profiles').select('email').ilike('username', loginInput).single();
+    if(qErr || !up){ document.getElementById('loginError').innerText="用户名不存在"; btn.disabled=false; btn.innerText="登录"; return; }
+    loginEmail = up.email;
+  }
+  try{
+    const {error} = await supabaseClient.auth.signInWithPassword({email:loginEmail, password:pw});
+    if(error) throw error;
+    enterApp();
+  }catch(err){
+    document.getElementById('loginError').innerText = "登录失败：" + err.message;
+  }finally{
+    btn.disabled = false; btn.innerText = "登录";
+  }
+};
+
+window.doLogout = async function(){
+  await supabaseClient.auth.signOut();
+  document.getElementById('mainApp').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'flex';
+};
+
+function enterApp(){
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('mainApp').style.display = 'block';
+  loadQsoList();
+  loadCards();
+}
+
+// ---------- 数据 ----------
+async function loadQsoList(){
+  try{
+    const {data, error} = await supabaseClient.schema('public')
+      .from('ham_logs').select('ts,call_sign,log_date,log_time').order('log_date',{ascending:false});
+    if(error) throw error;
+    qsoList = data || [];
+    const sel = document.getElementById('c_qso_ts');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— 不关联 —</option>' +
+      qsoList.map(q=>`<option value="${q.ts}">${escapeHtml(q.call_sign)} ${q.log_date||''} ${q.log_time||''}</option>`).join('');
+    if(cur) sel.value = cur;
+  }catch(e){ console.error('加载通联列表失败', e); }
+}
+
+async function loadCards(){
+  const wrap = document.getElementById('galleryWrap');
+  try{
+    const {data, error} = await supabaseClient.schema('public')
+      .from('received_qsl_cards').select('*').order('received_date',{ascending:false,nullsFirst:false});
+    if(error) throw error;
+    cards = data || [];
+    renderGallery();
+  }catch(e){
+    wrap.innerHTML = `<p>读取卡片失败：${escapeHtml(e.message)}<br>请确认已在 Supabase 执行建表 SQL（页面说明里有）。</p>`;
+  }
+}
+
+function renderGallery(){
+  const kw = document.getElementById('searchCall').value.trim().toLowerCase();
+  const list = cards.filter(c=>{
+    if(!kw) return true;
+    return (c.call_sign||'').toLowerCase().includes(kw) || (c.notes||'').toLowerCase().includes(kw);
+  });
+  document.getElementById('statTip').innerText = `共 ${list.length} 张卡片`;
+  const wrap = document.getElementById('galleryWrap');
+  if(list.length === 0){
+    wrap.innerHTML = `<p>${cards.length===0?'还没有卡片，点【＋ 新增卡片】录入第一张':'没有匹配的记录'}</p>`;
+    return;
+  }
+  const qsoMap = Object.fromEntries(qsoList.map(q=>[q.ts, q]));
+  const html = ['<div class="grid">'];
+  list.forEach(c=>{
+    const qso = c.qso_ts ? qsoMap[c.qso_ts] : null;
+    const img = c.card_image_url
+      ? `<img src="${escapeHtml(c.card_image_url)}" onclick="openPreview('${escapeHtml(c.card_image_url)}')" alt="卡片">`
+      : `<div class="no-img">无照片</div>`;
+    html.push(`
+      <div class="qsl-card">
+        <div class="thumb" ${c.card_image_url?`onclick="openPreview('${escapeHtml(c.card_image_url)}')"`:''}>${img}</div>
+        <div class="body">
+          <div class="callsign">${escapeHtml(c.call_sign||'未填写呼号')}</div>
+          <div class="meta">📅 ${escapeHtml(c.received_date||'—')} &nbsp; <span class="badge">${escapeHtml(c.via||'—')}</span></div>
+          ${qso?`<div class="meta">🔗 关联通联：${escapeHtml(qso.call_sign)} ${escapeHtml(qso.log_date||'')} ${escapeHtml(qso.log_time||'')}</div>`:''}
+          ${c.notes?`<div class="notes">${escapeHtml(c.notes)}</div>`:''}
+        </div>
+        <div class="foot">
+          <span class="meta">#${c.id}</span>
+          <span>
+            <button class="btn-edit" onclick="openEditModal(${c.id})">修改</button>
+            <button class="btn-del" onclick="deleteCard(${c.id})">删除</button>
+          </span>
+        </div>
+      </div>`);
+  });
+  html.push('</div>');
+  wrap.innerHTML = html.join('');
+}
+
+// ---------- 弹窗 ----------
+function openAddModal(){
+  editingId = null;
+  document.getElementById('modalTitle').innerText = '新增 QSL 卡片';
+  document.getElementById('c_id').value = '';
+  document.getElementById('c_call_sign').value = '';
+  document.getElementById('c_received_date').value = todayStr();
+  document.getElementById('c_via').value = '邮局';
+  document.getElementById('c_qso_ts').value = '';
+  document.getElementById('c_file').value = '';
+  document.getElementById('c_notes').value = '';
+  document.getElementById('c_existing').innerText = '';
+  document.getElementById('cardError').innerText = '';
+  document.getElementById('cardModal').classList.add('active');
+}
+
+function openEditModal(id){
+  const c = cards.find(x=>Number(x.id)===Number(id));
+  if(!c) return;
+  editingId = Number(id);
+  document.getElementById('modalTitle').innerText = '修改卡片';
+  document.getElementById('c_id').value = c.id;
+  document.getElementById('c_call_sign').value = c.call_sign||'';
+  document.getElementById('c_received_date').value = c.received_date||'';
+  document.getElementById('c_via').value = c.via||'邮局';
+  document.getElementById('c_qso_ts').value = c.qso_ts||'';
+  document.getElementById('c_notes').value = c.notes||'';
+  document.getElementById('c_file').value = '';
+  document.getElementById('c_existing').innerHTML = c.card_image_url
+    ? `当前图片：<a href="${escapeHtml(c.card_image_url)}" target="_blank">查看</a>（选新图片将替换）`
+    : '当前无图片';
+  document.getElementById('cardError').innerText = '';
+  document.getElementById('cardModal').classList.add('active');
+}
+
+function closeModal(){
+  document.getElementById('cardModal').classList.remove('active');
+  editingId = null;
+}
+
+async function uploadImage(file){
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  const path = `${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
+  const {data, error} = await supabaseClient.storage.from(BUCKET).upload(path, file, {cacheControl:'3600', upsert:false});
+  if(error) throw error;
+  return supabaseClient.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+window.saveCard = async function(){
+  const btn = document.getElementById('saveBtn');
+  const call = document.getElementById('c_call_sign').value.trim();
+  if(!call){ document.getElementById('cardError').innerText = '请填写对方呼号'; return; }
+  const file = document.getElementById('c_file').files[0];
+  if(file && file.size > 5*1024*1024){ document.getElementById('cardError').innerText = '图片不能超过 5MB'; return; }
+
+  const payload = {
+    call_sign: call,
+    received_date: document.getElementById('c_received_date').value || null,
+    via: document.getElementById('c_via').value,
+    qso_ts: document.getElementById('c_qso_ts').value ? Number(document.getElementById('c_qso_ts').value) : null,
+    notes: document.getElementById('c_notes').value.trim()
+  };
+
+  btn.disabled = true; btn.innerText = '保存中…';
+  try{
+    let imageUrl = null;
+    if(editingId){
+      const cur = cards.find(x=>Number(x.id)===editingId);
+      imageUrl = cur ? cur.card_image_url : null;
+    }
+    if(file) imageUrl = await uploadImage(file);
+    payload.card_image_url = imageUrl;
+
+    if(editingId){
+      const {error} = await supabaseClient.schema('public').from('received_qsl_cards').update(payload).eq('id', editingId);
+      if(error) throw error;
+    }else{
+      payload.id = Date.now();
+      const {error} = await supabaseClient.schema('public').from('received_qsl_cards').insert([payload]);
+      if(error) throw error;
+    }
+    closeModal();
+    await loadCards();
+  }catch(e){
+    document.getElementById('cardError').innerText = '保存失败：' + e.message;
+  }finally{
+    btn.disabled = false; btn.innerText = '保存';
+  }
+};
+
+window.deleteCard = async function(id){
+  if(!confirm('确定删除这张卡片记录？图片文件不会从存储桶里自动删除。')) return;
+  const {error} = await supabaseClient.schema('public').from('received_qsl_cards').delete().eq('id', id);
+  if(error){ alert('删除失败：' + error.message); return; }
+  await loadCards();
+};
+
+function openPreview(url){
+  document.getElementById('previewImg').src = url;
+  document.getElementById('previewModal').classList.add('active');
+}
+function closePreview(){
+  document.getElementById('previewModal').classList.remove('active');
+  document.getElementById('previewImg').src = '';
+}
+
+window.onload = async function(){
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUB_KEY);
+  const {data} = await supabaseClient.auth.getSession();
+  if(data && data.session){ enterApp(); }
+};
+</script>
+</body>
+</html>
